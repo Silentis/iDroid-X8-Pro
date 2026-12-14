@@ -122,13 +122,21 @@ jobs:
 
       - name: Build APK
         run: |
+          # These are the required hardware-rendering components for this beta.
+          test -x build/gpu/host/bin/gpu-host
+          test -f build/gpu/host/lib/libreims_vgpu.so
+          test -x build/gpu/host/bin/reims-vgpu-compile
+          test -f build/gpu/bundle/reims-graphics.bundle/reims-graphics
           scripts/build-apk.sh | tee build/apk.log
-          if grep '^build-apk.sh: no' build/apk.log; then
-            echo "APK is missing one or more required native components."
-            exit 1
-          fi
+          APK=build/apk/idroid.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$APK"
+          unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libgpuhost.so'
+          unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libreims_vgpu.so'
+          unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libreims_vgpu_compile.so'
+          unzip -Z1 "$APK" | grep -F 'assets/gpu/reims-graphics.bundle/reims-graphics'
           mkdir -p out
-          cp build/apk/idroid.apk out/iDroid-0.8.1b-Beta.apk
+          cp "$APK" out/iDroid-0.8.1b-Beta.apk
           (cd out && sha256sum iDroid-0.8.1b-Beta.apk | tee iDroid-0.8.1b-Beta.apk.sha256)
 
       - name: Upload APK artifact
