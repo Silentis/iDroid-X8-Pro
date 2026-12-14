@@ -7,23 +7,17 @@ project(idroid LANGUAGES CXX ASM)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_compile_options(-Wall -Wextra -Wno-unused-parameter -fno-exceptions -fno-rtti
-                    -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-
-cmake_minimum_required(VERSION 3.22)
-project(idroid LANGUAGES CXX ASM)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
+# Device-specific beta: Cortex-A725 (Dimensity 8500 Ultra).
+# Keep the toolchain's default stack-protector and FORTIFY hardening enabled.
 add_compile_options(
     -Wall -Wextra -Wno-unused-parameter
     -fno-exceptions -fno-rtti
-    -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
     -O3
     -mcpu=cortex-a725
     -flto=thin
     -fomit-frame-pointer
+    -ffunction-sections
+    -fdata-sections
 )
 
 add_link_options(
