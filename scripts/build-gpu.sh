@@ -32,6 +32,13 @@ set -eu
 DIST=$GPU_OUT/dist
 T=aarch64-linux-android
 
+# Poco X8 Pro (Dimensity 8500 Ultra / Cortex-A725) Rust & LTO optimizations
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=cortex-a725 -C opt-level=3 -C lto=thin -C codegen-units=1"
+export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+export CARGO_PROFILE_RELEASE_LTO="thin"
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+export CARGO_PROFILE_RELEASE_PANIC="abort"
+
 build_lib() {
     # The metal2vulkan working copy's directory name: reims-vgpu's patch series points Cargo
     # at ../metal2vulkan/crates/…, so a copy under any other name makes Cargo fall back to
