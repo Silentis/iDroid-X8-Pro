@@ -24,6 +24,9 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export ANDROID_NDK="${ANDROID_NDK:-$ANDROID_HOME/ndk/29.0.14206865}"
 export VERSION_NAME=0.8.1b
 export VERSION_CODE=802
+# Keep peak memory reasonable on the project's 8-core / 16 GB desktop target.
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-6}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1" >&2; exit 1; }; }
 for cmd in cmake ninja java javac go git python3 rustup cargo tar unzip zip realpath; do need "$cmd"; done
