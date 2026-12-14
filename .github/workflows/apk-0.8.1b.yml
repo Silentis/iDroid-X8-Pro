@@ -1,6 +1,9 @@
 name: iDroid 0.8.1b Beta APK
 
 on:
+  push:
+    branches:
+      - beta/0.8.1b-a725
   workflow_dispatch:
 
 permissions:
