@@ -23,22 +23,29 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Build iOS Metal bundle
+      - name: Build iOS guest components
         run: |
           scripts/gpu-sources.sh
           RVG_COMMITTED_METALLIBS=1 scripts/build-gpu.sh bundle
+          scripts/build-camera.sh
+          scripts/build-audio.sh
+          scripts/build-dns.sh
+          scripts/build-installer.sh
 
-      - name: Package GPU bundles
+      - name: Package macOS-built guest components
         run: |
-          tar -czf gpu-bundles.tar.gz -C build/gpu bundle bundle-watch bundle-mac
+          tar -czf mac-components.tar.gz \
+            build/gpu/bundle build/gpu/bundle-watch build/gpu/bundle-mac \
+            build/camera build/guest-audio build/guest-audio-mac \
+            build/guest-dns build/guest-installer
 
-      - name: Upload GPU bundles
+      - name: Upload macOS-built guest components
         uses: actions/upload-artifact@v7
         with:
-          name: iDroid-0.8.1b-GPU-bundles
-          path: gpu-bundles.tar.gz
+          name: iDroid-0.8.1b-Mac-components
+          path: mac-components.tar.gz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   build:
     runs-on: ubuntu-24.04
@@ -83,13 +90,6 @@ jobs:
           key: 0.8.1b-gpu-linux-${{ hashFiles('gpu/sources.lock', 'gpu/patches/reims-vgpu/**', 'gpu/patches/metal2vulkan/**') }}
           restore-keys: 0.8.1b-gpu-linux-
 
-      - name: Restore Mesa driver cache
-        id: driver
-        uses: actions/cache@v6
-        with:
-          path: build/gpu/driver
-          key: 0.8.1b-driver-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/env.sh') }}
-
       - name: GPU sources
         run: |
           scripts/gpu-sources.sh
@@ -100,25 +100,17 @@ jobs:
       - name: Build kernel and host tools
         run: scripts/build.sh
 
-      - name: GPU library and host
-        run: scripts/build-gpu.sh lib host
-
-      - name: Turnip driver
-        if: steps.driver.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q bison flex glslang-tools
-          python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
-          PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
-
-      - name: Download iOS GPU bundle
+      - name: Download macOS-built guest components
         uses: actions/download-artifact@v7
         with:
-          name: iDroid-0.8.1b-GPU-bundles
-          path: build/gpu
+          name: iDroid-0.8.1b-Mac-components
+          path: .
 
-      - name: Restore GPU bundle directories
-        run: tar -xzf build/gpu/gpu-bundles.tar.gz -C build/gpu
+      - name: Restore macOS-built guest components
+        run: tar -xzf mac-components.tar.gz -C .
+
+      - name: GPU library and host
+        run: scripts/build-gpu.sh lib host
 
       - name: Build APK
         run: |
@@ -127,6 +119,10 @@ jobs:
           test -f build/gpu/host/lib/libreims_vgpu.so
           test -x build/gpu/host/bin/reims-vgpu-compile
           test -f build/gpu/bundle/reims-graphics.bundle/reims-graphics
+          test -s build/camera/ISP.mediacapture
+          test -x build/guest-audio/iDroidAudio.driver/iDroidAudio
+          test -x build/guest-dns/idroid-dns
+          test -x build/guest-installer/idroid-installd
           scripts/build-apk.sh | tee build/apk.log
           APK=build/apk/idroid.apk
           test -s "$APK"
@@ -135,6 +131,10 @@ jobs:
           unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libreims_vgpu.so'
           unzip -Z1 "$APK" | grep -Fx 'lib/arm64-v8a/libreims_vgpu_compile.so'
           unzip -Z1 "$APK" | grep -F 'assets/gpu/reims-graphics.bundle/reims-graphics'
+          unzip -Z1 "$APK" | grep -Fx 'assets/camera/ISP.mediacapture'
+          unzip -Z1 "$APK" | grep -Fx 'assets/audio/iDroidAudio.driver/iDroidAudio'
+          unzip -Z1 "$APK" | grep -Fx 'assets/daemons/idroid-dns'
+          unzip -Z1 "$APK" | grep -Fx 'assets/daemons/idroid-installd'
           mkdir -p out
           cp "$APK" out/iDroid-0.8.1b-Beta.apk
           (cd out && sha256sum iDroid-0.8.1b-Beta.apk | tee iDroid-0.8.1b-Beta.apk.sha256)
