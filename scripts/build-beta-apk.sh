@@ -26,7 +26,7 @@ export VERSION_NAME=0.8.1b
 export VERSION_CODE=802
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1" >&2; exit 1; }; }
-for cmd in adb cmake ninja java javac go git python3 rustup cargo tar unzip zip; do need "$cmd"; done
+for cmd in cmake ninja java javac go git python3 rustup cargo tar unzip zip realpath; do need "$cmd"; done
 [[ -d "$ANDROID_NDK" ]] || { echo "Android NDK 29 not found: $ANDROID_NDK" >&2; exit 1; }
 [[ -f "$ANDROID_HOME/platforms/android-36/android.jar" ]] || { echo "Android SDK platform 36 is missing under $ANDROID_HOME" >&2; exit 1; }
 BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
@@ -63,6 +63,7 @@ APK=build/apk/idroid.apk
 "$BT/apksigner" verify "$APK"
 unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libgpuhost.so'
 unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libreims_vgpu.so'
+unzip -Z1 "$APK" | grep -Fxq 'lib/arm64-v8a/libreims_vgpu_compile.so'
 unzip -Z1 "$APK" | grep -Fq 'assets/gpu/reims-graphics.bundle/reims-graphics'
 unzip -Z1 "$APK" | grep -Fxq 'assets/camera/ISP.mediacapture'
 unzip -Z1 "$APK" | grep -Fxq 'assets/audio/iDroidAudio.driver/iDroidAudio'
