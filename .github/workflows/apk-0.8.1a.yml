@@ -1,0 +1,101 @@
+name: iDroid 0.8.1a APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: idroid-0.8.1a-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NDK_VERSION: 29.0.14206865
+      VERSION_NAME: 0.8.1a
+      VERSION_CODE: 801
+      RVG_COMMITTED_METALLIBS: 1
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Android toolchains
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          [ -d "$NDK" ] || yes | "$SDKMANAGER" "ndk;$NDK_VERSION" >/dev/null
+          test -d "$NDK"
+          echo "ANDROID_NDK=$NDK" >> "$GITHUB_ENV"
+          JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          [ -f "$JAR" ] || yes | "$SDKMANAGER" "platforms;android-36" >/dev/null
+          test -f "$JAR"
+          command -v ninja >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+
+      - name: Restore GPU build cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            work/src/reims-vgpu
+            work/src/metal2vulkan
+          key: 0.8.1a-gpu-linux-${{ hashFiles('gpu/sources.lock', 'gpu/patches/reims-vgpu/**', 'gpu/patches/metal2vulkan/**') }}
+          restore-keys: 0.8.1a-gpu-linux-
+
+      - name: Restore Mesa driver cache
+        id: driver
+        uses: actions/cache@v6
+        with:
+          path: build/gpu/driver
+          key: 0.8.1a-driver-${{ hashFiles('gpu/sources.lock', 'gpu/patches/mesa/**', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/env.sh') }}
+
+      - name: GPU sources
+        run: |
+          scripts/gpu-sources.sh
+          cd work/src/reims-vgpu
+          rustup toolchain install
+          rustup target add aarch64-linux-android
+
+      - name: Build kernel and host tools
+        run: scripts/build.sh
+
+      - name: GPU library and host
+        run: scripts/build-gpu.sh lib host
+
+      - name: Turnip driver
+        if: steps.driver.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bison flex glslang-tools
+          python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
+          PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
+
+      - name: Build APK
+        run: |
+          scripts/build-apk.sh | tee build/apk.log
+          if grep '^build-apk.sh: no' build/apk.log; then
+            echo "APK is missing one or more required native components."
+            exit 1
+          fi
+          mkdir -p out
+          cp build/apk/idroid.apk out/iDroid-0.8.1a.apk
+          (cd out && sha256sum iDroid-0.8.1a.apk | tee iDroid-0.8.1a.apk.sha256)
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: iDroid-0.8.1a
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
