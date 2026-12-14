@@ -14,8 +14,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gpu-bundle:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Build iOS Metal bundle
+        run: |
+          scripts/gpu-sources.sh
+          RVG_COMMITTED_METALLIBS=1 scripts/build-gpu.sh bundle
+
+      - name: Package GPU bundles
+        run: |
+          tar -czf gpu-bundles.tar.gz -C build/gpu bundle bundle-watch bundle-mac
+
+      - name: Upload GPU bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: iDroid-0.8.1b-GPU-bundles
+          path: gpu-bundles.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     runs-on: ubuntu-24.04
+    needs: gpu-bundle
     timeout-minutes: 120
     env:
       NDK_VERSION: 29.0.14206865
@@ -83,6 +110,15 @@ jobs:
           sudo apt-get install -y -q bison flex glslang-tools
           python3 -m pip install --user --break-system-packages meson mako packaging pyyaml
           PATH="$HOME/.local/bin:$PATH" scripts/build-gpu.sh driver
+
+      - name: Download iOS GPU bundle
+        uses: actions/download-artifact@v7
+        with:
+          name: iDroid-0.8.1b-GPU-bundles
+          path: build/gpu
+
+      - name: Restore GPU bundle directories
+        run: tar -xzf build/gpu/gpu-bundles.tar.gz -C build/gpu
 
       - name: Build APK
         run: |
